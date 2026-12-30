@@ -72,3 +72,12 @@ export async function saveHidden(key, list) {
   const box = await seal(key, list);
   await run('readwrite', s => s.put(box, 'hidden'));
 }
+export async function loadImports(key) {
+  const box = await get('imports');
+  return box ? unseal(key, box) : [];
+}
+export async function saveImport(key, entry) {
+  const list = (await loadImports(key)).filter(x => x.id !== entry.id);
+  const box = await seal(key, [entry, ...list]);
+  await run('readwrite', s => s.put(box, 'imports'));
+}

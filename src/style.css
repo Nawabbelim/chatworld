@@ -35,3 +35,4 @@ article,.stat{box-shadow:0 8px 24px #0004;animation:rise .35s backwards}.enter{a
 .multi summary{cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel)}.multi div{display:grid;gap:6px;max-height:240px;overflow:auto;padding:8px}
 aside{overflow:auto}aside>*{flex-shrink:0}article{content-visibility:auto;contain-intrinsic-size:auto 90px}
 @media(max-width:700px){.app{grid-template-columns:1fr;height:auto}.app aside{display:flex}.app main{display:block}.back{display:none}}
+.files p{margin:4px 0;overflow-wrap:anywhere}.files small{display:block}

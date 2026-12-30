@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { hasVault, unlock, wipe, deleteChats } from './vault.js';
+import { hasVault, unlock, wipe, deleteChats, loadImports } from './vault.js';
 import { play, soundOn } from './fx.js';
 import { Views, Multi } from './Views.jsx';
 
@@ -36,6 +36,8 @@ function Home({ vaultKey, onLock }) {
   const [meta, setMeta] = useState(null), [load, setLoad] = useState({ label: 'Preparing your chats', progress: 0 });
   const [only, setOnly] = useState([]), [view, setView] = useState('Chat'), [status, setStatus] = useState('');
   const [errors, setErrors] = useState([]), [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState([]), [history, setHistory] = useState([]);
+  useEffect(() => { if (!busy) loadImports(vaultKey).then(setHistory); }, [busy]);
   const worker = useRef(), waiting = useRef(new Map()), count = useRef(0);
   const ask = useRef((type, args) => new Promise((ok, no) => {
     const id = ++count.current;
@@ -66,11 +68,12 @@ function Home({ vaultKey, onLock }) {
     const files = [...e.target.files];
     e.target.value = '';
     if (!files.length) return;
-    setBusy(true); setErrors([]); setStatus('Opening files…');
+    setBusy(true); setErrors([]);
+    setQueue(files.map(f => ({ id: `${f.name}|${f.size}`, name: f.name, size: f.size, status: history.some(h => h.id === `${f.name}|${f.size}`) ? 'Imported before, checking again' : 'Waiting' }))); setStatus('Opening files…');
     const w = new Worker(new URL('./importWorker.js', import.meta.url), { type: 'module' });
     const stop = () => { w.terminate(); setBusy(false); start(); };
-    w.onmessage = ({ data }) => { setStatus(data.status); setLoad({ label: data.status, progress: data.progress || 0 }); if (data.finished) { setErrors(data.errors); stop(); } };
-    w.onerror = () => { setStatus('Import stopped. Select the files again.'); stop(); };
+    w.onmessage = ({ data }) => { if (data.files) return setQueue(data.files); setStatus(data.status); setLoad({ label: data.status, progress: data.progress || 0 }); if (data.finished) { setErrors(data.errors); stop(); } };
+    w.onerror = () => { setQueue(q => q.map(f => f.status.startsWith('Imported') ? f : { ...f, status: 'Stopped, select again' })); setStatus('Import stopped. Select the files again.'); stop(); };
     w.postMessage({ files, key: vaultKey });
   }
   async function remove(refs, question) {
@@ -88,6 +91,12 @@ function Home({ vaultKey, onLock }) {
           <input type="file" multiple accept=".zip,.json" disabled={busy} onChange={importFiles} />
         </label>
         <p role="status">{status}</p>
+        {queue.length > 0 && <div className="files">
+          <b>This import: {queue.filter(f => f.status.startsWith('Imported') && f.status !== 'Imported before, checking again').length} of {queue.length} done</b>
+          {queue.map(f => <p key={f.id}>{f.name} ({(f.size / 1048576).toFixed(1)} MB)<small>{f.status}{f.total ? `, ${f.done} of ${f.total} message files` : ''}</small></p>)}
+        </div>}
+        {history.length > 0 && <details className="multi"><summary>Imported files: {history.length}</summary>
+          <div className="files">{history.map(h => <p key={h.id}>{h.name} ({(h.size / 1048576).toFixed(1)} MB)<small>{h.status} on {new Date(h.date).toLocaleString()}</small></p>)}</div></details>}
         {errors.slice(0, 5).map(x => <p key={x} role="alert">{x}</p>)}
         <Multi label="Chats" options={chats.map(c => [c.ref, `${c.title} (${c.count.toLocaleString()})`])} value={only} onChange={setOnly} />
         {only.length > 0 && <div className="row">
